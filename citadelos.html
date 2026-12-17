@@ -12,6 +12,7 @@
   <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" /></noscript>
 
   <style>
+    /* Theme & Surface Design Tokens */
     :root {
       --accent: #00d4ff;
       --accent-secondary: #f5c542;
@@ -44,6 +45,7 @@
       --accent-soft: rgba(16, 185, 129, 0.14);
     }
 
+    /* Glass Blur Toggle */
     body.no-glass .glass-panel,
     body.no-glass .os-window,
     body.no-glass #taskbar {
@@ -56,6 +58,7 @@
       box-shadow: 0 18px 50px rgba(0, 0, 0, 0.75) !important;
     }
 
+    /* Optimize Mode for Smooth Performance */
     body.optimize-mode .glass-panel,
     body.optimize-mode .os-window,
     body.optimize-mode #taskbar {
@@ -121,6 +124,7 @@
       font-family: 'JetBrains Mono', monospace;
     }
 
+    /* Wallpapers */
     .wallpaper-grid {
       background-color: #07080b;
       background-image:
@@ -167,6 +171,7 @@
       100% { background-position: 0 0, 0 0, 42px 42px, 42px 42px; }
     }
 
+    /* Boot Splash Screen */
     #boot-screen {
       position: fixed;
       inset: 0;
@@ -210,7 +215,7 @@
       width: 0%;
       background: linear-gradient(90deg, var(--accent), var(--accent-secondary));
       box-shadow: 0 0 12px var(--accent);
-      animation: loadBar 1.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      animation: loadBar 1.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
     }
 
     @keyframes loadBar {
@@ -219,6 +224,7 @@
       100% { width: 100%; }
     }
 
+    /* Glass & Window Chrome */
     .glass-panel {
       background: var(--surface-glass);
       backdrop-filter: blur(10px);
@@ -301,6 +307,7 @@
       color: #fff;
     }
 
+    /* Accent Helpers */
     .accent-text { color: var(--accent); }
     .accent-gold { color: var(--accent-secondary); }
     .accent-bg { background-color: var(--accent); }
@@ -317,6 +324,7 @@
       box-shadow: 0 0 16px var(--accent-glow);
     }
 
+    /* Desktop Icons */
     .desktop-icon {
       width: 82px;
       padding: 8px 6px;
@@ -349,6 +357,7 @@
       word-break: break-word;
     }
 
+    /* Taskbar */
     #taskbar {
       position: fixed;
       bottom: 0;
@@ -405,6 +414,7 @@
       color: #fff;
     }
 
+    /* Start Menu & Context Menu */
     #start-menu {
       position: fixed;
       bottom: 60px;
@@ -507,7 +517,7 @@
     <div id="start-menu-apps" class="grid grid-cols-3 gap-1.5 max-h-64 overflow-y-auto"></div>
   </div>
 
-  <!-- Desktop Context Menu -->
+  <!-- Context Menu -->
   <div id="context-menu" class="glass-panel hidden">
     <button class="w-full text-left px-3 py-2 text-xs rounded-md hover:bg-white/10 flex items-center gap-2.5 text-gray-200 cursor-pointer" onclick="contextAction('refresh')">
       <span>↻</span> Refresh Desktop
@@ -553,34 +563,36 @@
   </footer>
 
   <script>
+    // Safe localStorage wrapper so sandboxed frames never throw
+    const safeStorage = {
+      get(key) {
+        try { return localStorage.getItem(key); } catch { return null; }
+      },
+      set(key, val) {
+        try { localStorage.setItem(key, val); } catch {}
+      }
+    };
+
+    function safeJsonParse(raw, fallback) {
+      try {
+        const parsed = JSON.parse(raw);
+        return parsed ?? fallback;
+      } catch {
+        return fallback;
+      }
+    }
+
     const sessionStartTime = Date.now();
     let zIndexCounter = 100;
     let activeWindowId = null;
     const openWindows = {};
 
     const OS_STATE = {
-      theme: localStorage.getItem('citadel_theme') || 'blue',
-      wallpaper: localStorage.getItem('citadel_wallpaper') || 'grid',
-      username: localStorage.getItem('citadel_username') || 'Operator',
-      glassEnabled: localStorage.getItem('citadel_glass') !== 'false',
-      skipBoot: localStorage.getItem('citadel_skip_boot') === 'true',
-      pinnedApps: JSON.parse(localStorage.getItem('citadel_pinned') || '["google"]'),
-      installedApps: JSON.parse(localStorage.getItem('citadel_installed') || '["google","settings","store","calculator","notes","terminal","comms","youtube","spotify","system"]'),
-      notes: localStorage.getItem('citadel_notes') || 'Welcome to CitadelOS!\n\nEverything you type here auto-saves in your browser.\nTry right-clicking any app to Pin / Unpin it to the taskbar.',
-      activeChannel: 'general',
-      volume: Number(localStorage.getItem('citadel_volume') ?? 75),
-      muted: localStorage.getItem('citadel_muted') === 'true',
-      wifiEnabled: localStorage.getItem('citadel_wifi_enabled') !== 'false',
-      realOnline: navigator.onLine !== false,
-      performanceMode: localStorage.getItem('citadel_perf_mode') || 'normal',
-      messages: {
-        general: [
-          { user: 'CitadelBot', time: '8:00 PM', text: 'Welcome to CitadelOS Comms. Select a channel on the left to chat.', color: '#00d4ff' }
-        ],
-        gaming: [],
-        clips: []
-      }
-    };
-
-    window.addEventListener('DOMContentLoaded', () => {
-      cons
+      theme: safeStorage.get('citadel_theme') || 'blue',
+      wallpaper: safeStorage.get('citadel_wallpaper') || 'grid',
+      username: safeStorage.get('citadel_username') || 'Operator',
+      glassEnabled: safeStorage.get('citadel_glass') !== 'false',
+      skipBoot: safeStorage.get('citadel_skip_boot') === 'true',
+      pinnedApps: safeJsonParse(safeStorage.get('citadel_pinned'), ['google']),
+      installedApps: safeJsonParse(safeStorage.get('citadel_installed'), ['google','settings','store','calculator','notes','terminal','comms','youtube','spotify','system']),
+      notes: safeStorage.get('citadel_notes') || 'Welcome to CitadelOS!\n\nEverything you type here auto-saves in your browser.\nTry right-clickin
