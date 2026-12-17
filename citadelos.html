@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -216,6 +215,13 @@
       background: linear-gradient(90deg, var(--accent), var(--accent-secondary));
       box-shadow: 0 0 12px var(--accent);
       animation: loadBar 1.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    #boot-screen.hidden-boot {
+      display: none !important;
+      opacity: 0 !important;
+      visibility: hidden !important;
+      pointer-events: none !important;
     }
 
     @keyframes loadBar {
@@ -492,6 +498,15 @@
       <div class="boot-progress-fill"></div>
     </div>
   </div>
+  <script>
+    setTimeout(function () {
+      var b = document.getElementById('boot-screen');
+      if (b) {
+        b.classList.add('hidden-boot');
+        b.style.display = 'none';
+      }
+    }, 1400);
+  </script>
 
   <!-- Ambient Particles Canvas -->
   <canvas id="ambient-canvas"></canvas>
@@ -593,6 +608,4 @@
       username: safeStorage.get('citadel_username') || 'Operator',
       glassEnabled: safeStorage.get('citadel_glass') !== 'false',
       skipBoot: safeStorage.get('citadel_skip_boot') === 'true',
-      pinnedApps: safeJsonParse(safeStorage.get('citadel_pinned'), ['google']),
-      installedApps: safeJsonParse(safeStorage.get('citadel_installed'), ['google','settings','store','calculator','notes','terminal','comms','youtube','spotify','system']),
-      notes: safeStorage.get('citadel_notes') || 'Welcome to CitadelOS!\n\nEverything you type here auto-saves in your browser.\nTry right-clickin
+      pi
