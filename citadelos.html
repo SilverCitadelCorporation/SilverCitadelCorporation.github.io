@@ -1,3 +1,4 @@
+```html
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -608,4 +609,917 @@
       username: safeStorage.get('citadel_username') || 'Operator',
       glassEnabled: safeStorage.get('citadel_glass') !== 'false',
       skipBoot: safeStorage.get('citadel_skip_boot') === 'true',
-      pi
+      pinnedApps: safeJsonParse(safeStorage.get('citadel_pinned'), ['google']),
+      installedApps: safeJsonParse(safeStorage.get('citadel_installed'), ['google','settings','store','calculator','notes','terminal','comms','youtube','spotify','system']),
+      notes: safeStorage.get('citadel_notes') || 'Welcome to CitadelOS!\n\nEverything you type here auto-saves in your browser.\nTry right-clicking any app to Pin / Unpin it to the taskbar.',
+      activeChannel: 'general',
+      volume: Number(safeStorage.get('citadel_volume') ?? 75),
+      muted: safeStorage.get('citadel_muted') === 'true',
+      wifiEnabled: safeStorage.get('citadel_wifi_enabled') !== 'false',
+      realOnline: navigator.onLine !== false,
+      performanceMode: safeStorage.get('citadel_perf_mode') || 'normal',
+      messages: {
+        general: [
+          { user: 'CitadelBot', time: '8:00 PM', text: 'Welcome to CitadelOS Comms. Select a channel on the left to chat.', color: '#00d4ff' }
+        ],
+        gaming: [],
+        clips: []
+      }
+    };
+
+    // Boot & Initialization
+    window.addEventListener('DOMContentLoaded', () => {
+      const boot = document.getElementById('boot-screen');
+      const skipBootNow = () => {
+        if (boot && !boot.classList.contains('hidden-boot')) {
+          boot.classList.add('hidden-boot');
+          setTimeout(() => {
+            if (boot.classList.contains('hidden-boot')) {
+              boot.style.display = 'none';
+            }
+          }, 360);
+        }
+      };
+
+      if (boot) {
+        boot.addEventListener('click', skipBootNow);
+      }
+      window.addEventListener('keydown', skipBootNow, { once: true });
+
+      try {
+        applyTheme(OS_STATE.theme);
+        applyWallpaper(OS_STATE.wallpaper);
+        applyGlassSetting(OS_STATE.glassEnabled);
+        applyPerformanceMode(OS_STATE.performanceMode, true);
+        applyVolumeToMedia();
+        initBatteryMonitor();
+        renderDesktopIcons();
+        renderStartMenuApps();
+        renderTaskbarApps();
+        updateClock();
+        setInterval(updateClock, 1000);
+        initParticles();
+        setupDesktopEvents();
+      } catch (err) {
+        console.error('CitadelOS startup error:', err);
+        showToast('Started with safe defaults');
+      }
+
+      if (OS_STATE.skipBoot) {
+        if (boot) {
+          boot.style.display = 'none';
+          boot.classList.add('hidden-boot');
+        }
+      } else {
+        setTimeout(skipBootNow, 1250);
+      }
+    });
+
+    function replayBoot() {
+      toggleStartMenu(false);
+      const boot = document.getElementById('boot-screen');
+      if (!boot) return;
+      boot.style.display = 'flex';
+      boot.classList.remove('hidden-boot');
+      const bar = boot.querySelector('.boot-progress-fill');
+      if (bar) {
+        bar.style.animation = 'none';
+        void bar.offsetWidth;
+        bar.style.animation = 'loadBar 1.2s cubic-bezier(0.22, 1, 0.36, 1) forwards';
+      }
+      setTimeout(() => {
+        boot.classList.add('hidden-boot');
+        setTimeout(() => {
+          if (boot.classList.contains('hidden-boot')) {
+            boot.style.display = 'none';
+          }
+        }, 360);
+      }, 1250);
+    }
+
+    function toggleSkipBoot(enabled) {
+      OS_STATE.skipBoot = Boolean(enabled);
+      safeStorage.set('citadel_skip_boot', String(OS_STATE.skipBoot));
+      showToast(`Skip Boot Animation: ${OS_STATE.skipBoot ? 'ON' : 'OFF'}`);
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      if (!toast) return;
+      toast.textContent = msg;
+      toast.style.opacity = '1';
+      toast.style.transform = 'translateY(0)';
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(-8px)';
+      }, 2400);
+    }
+
+    const CORE_APPS = ['google', 'settings', 'store'];
+
+    const APPS = [
+      { id: 'google', name: 'Google', category: 'Browser', desc: 'Quick web search launcher and shortcuts.', width: 560, height: 380, icon: '<span class="text-base font-extrabold" style="color:var(--accent)">G</span>' },
+      { id: 'store', name: 'Citadel Store', category: 'System', desc: 'Install or uninstall optional apps anytime.', width: 640, height: 460, icon: '<span class="text-base">🛍</span>' },
+      { id: 'settings', name: 'Settings', category: 'System', desc: 'Volume, Wi-Fi, performance mode, battery, themes & pins.', width: 520, height: 540, icon: '<span class="text-base">⚙</span>' },
+      { id: 'calculator', name: 'Calculator', category: 'Utility', desc: 'Fast calculator with keyboard support.', width: 320, height: 430, icon: '<span class="text-base font-mono-code">+-×÷</span>' },
+      { id: 'notes', name: 'Notes', category: 'Productivity', desc: 'Auto-saving scratchpad stored in your browser.', width: 460, height: 380, icon: '<span class="text-base">📝</span>' },
+      { id: 'terminal', name: 'Terminal', category: 'Developer', desc: 'Command shell with theme, pin & system commands.', width: 560, height: 360, icon: '<span class="text-base font-mono-code">&gt;_</span>' },
+      { id: 'comms', name: 'Comms', category: 'Social', desc: 'Channel-based chat preview window.', width: 580, height: 420, icon: '<span class="text-base">💬</span>' },
+      { id: 'youtube', name: 'YouTube', category: 'Media', desc: 'Embed and watch YouTube videos by URL or ID.', width: 620, height: 430, icon: '<span class="text-base">▶</span>' },
+      { id: 'spotify', name: 'Spotify', category: 'Media', desc: 'Embed public Spotify tracks, albums & playlists.', width: 560, height: 430, icon: '<span class="text-base">🎵</span>' },
+      { id: 'system', name: 'System Info', category: 'System', desc: 'View CitadelOS details, live clock & session uptime.', width: 460, height: 360, icon: '<span class="text-base">⚡</span>' }
+    ];
+
+    // Theme & Wallpaper
+    function applyTheme(theme) {
+      const valid = ['blue', 'gold', 'crimson', 'emerald'].includes(theme) ? theme : 'blue';
+      OS_STATE.theme = valid;
+      document.body.setAttribute('data-theme', valid);
+    }
+
+    function setTheme(theme) {
+      applyTheme(theme);
+      safeStorage.set('citadel_theme', OS_STATE.theme);
+      showToast(`Accent theme: ${OS_STATE.theme}`);
+    }
+
+    const WALLPAPERS = ['grid', 'nebula', 'carbon', 'matte', 'midnight'];
+
+    function applyWallpaper(wp) {
+      const target = WALLPAPERS.includes(wp) ? wp : 'grid';
+      OS_STATE.wallpaper = target;
+      WALLPAPERS.forEach(name => document.body.classList.remove(`wallpaper-${name}`));
+      document.body.classList.add(`wallpaper-${target}`);
+    }
+
+    function setWallpaper(wp) {
+      applyWallpaper(wp);
+      safeStorage.set('citadel_wallpaper', OS_STATE.wallpaper);
+      showToast(`Wallpaper: ${OS_STATE.wallpaper}`);
+    }
+
+    function cycleWallpaper() {
+      const idx = WALLPAPERS.indexOf(OS_STATE.wallpaper);
+      const next = WALLPAPERS[(idx + 1) % WALLPAPERS.length];
+      setWallpaper(next);
+    }
+
+    function applyGlassSetting(enabled) {
+      OS_STATE.glassEnabled = Boolean(enabled);
+      const disableGlass = !OS_STATE.glassEnabled || OS_STATE.performanceMode === 'optimize';
+      document.body.classList.toggle('no-glass', disableGlass);
+    }
+
+    function toggleGlassEffect(enabled) {
+      safeStorage.set('citadel_glass', String(Boolean(enabled)));
+      applyGlassSetting(enabled);
+      showToast(`Glass blur & glow: ${OS_STATE.glassEnabled ? 'ON' : 'OFF'}`);
+    }
+
+    function updateClock() {
+      const now = new Date();
+      const timeEl = document.getElementById('taskbar-time');
+      const dateEl = document.getElementById('taskbar-date');
+      if (timeEl) timeEl.textContent = now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      if (dateEl) dateEl.textContent = now.toLocaleDateString([], { month: '2-digit', day: '2-digit', year: 'numeric' });
+      const sysClock = document.getElementById('sys-live-clock');
+      if (sysClock) sysClock.textContent = now.toLocaleTimeString();
+      const sysUptime = document.getElementById('sys-uptime');
+      if (sysUptime) {
+        const elapsedSec = Math.max(0, Math.floor((Date.now() - sessionStartTime) / 1000));
+        sysUptime.textContent = `${Math.floor(elapsedSec / 60)}m ${elapsedSec % 60}s`;
+      }
+    }
+
+    // Audio, Internet & Performance Mode
+    let _audioCtx = null;
+    function playUiClickTone() {
+      if (OS_STATE.muted || OS_STATE.volume <= 0 || !hasRealInternet()) return;
+      try {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) return;
+        if (!_audioCtx) _audioCtx = new AudioContextClass();
+        if (_audioCtx.state === 'suspended') _audioCtx.resume();
+        const osc = _audioCtx.createOscillator();
+        const gain = _audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = 540;
+        const scaledGain = Math.min(0.08, (OS_STATE.volume / 100) * 0.06);
+        gain.gain.setValueAtTime(scaledGain, _audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, _audioCtx.currentTime + 0.045);
+        osc.connect(gain);
+        gain.connect(_audioCtx.destination);
+        osc.start();
+        osc.stop(_audioCtx.currentTime + 0.05);
+      } catch {}
+    }
+
+    function hasRealInternet() {
+      return Boolean(OS_STATE.wifiEnabled && navigator.onLine !== false && OS_STATE.realOnline);
+    }
+
+    async function checkRealInternet() {
+      if (!OS_STATE.wifiEnabled || navigator.onLine === false) {
+        OS_STATE.realOnline = false;
+        refreshWifiUI();
+        return false;
+      }
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 3500);
+        await fetch('https://www.google.com/generate_204', { mode: 'no-cors', cache: 'no-store', signal: controller.signal });
+        clearTimeout(timer);
+        OS_STATE.realOnline = true;
+      } catch {
+        OS_STATE.realOnline = navigator.onLine !== false;
+      }
+      refreshWifiUI();
+      return OS_STATE.realOnline;
+    }
+
+    function setVolume(val) {
+      const clamped = Math.max(0, Math.min(100, Number(val) || 0));
+      OS_STATE.volume = clamped;
+      if (clamped > 0 && OS_STATE.muted) {
+        OS_STATE.muted = false;
+        safeStorage.set('citadel_muted', 'false');
+      }
+      safeStorage.set('citadel_volume', String(clamped));
+      applyVolumeToMedia();
+      refreshVolumeUI();
+    }
+
+    function toggleMute() {
+      OS_STATE.muted = !OS_STATE.muted;
+      safeStorage.set('citadel_muted', String(OS_STATE.muted));
+      applyVolumeToMedia();
+      refreshVolumeUI();
+      showToast(OS_STATE.muted ? 'Audio muted' : `Audio unmuted (${OS_STATE.volume}%)`);
+    }
+
+    function applyVolumeToMedia() {
+      const effectiveVol = OS_STATE.muted ? 0 : OS_STATE.volume / 100;
+      document.querySelectorAll('video, audio').forEach(el => {
+        try {
+          el.volume = effectiveVol;
+          el.muted = OS_STATE.muted || effectiveVol === 0;
+        } catch {}
+      });
+    }
+
+    function refreshVolumeUI() {
+      const slider = document.getElementById('set-volume-slider');
+      const label = document.getElementById('set-volume-label');
+      const muteBtn = document.getElementById('set-mute-btn');
+      if (slider) slider.value = OS_STATE.volume;
+      if (label) label.textContent = OS_STATE.muted ? 'Muted (0%)' : `${OS_STATE.volume}%`;
+      if (muteBtn) muteBtn.textContent = OS_STATE.muted || OS_STATE.volume === 0 ? 'Unmute' : 'Mute';
+    }
+
+    function toggleWifi(enabled) {
+      OS_STATE.wifiEnabled = Boolean(enabled);
+      safeStorage.set('citadel_wifi_enabled', String(OS_STATE.wifiEnabled));
+      if (OS_STATE.wifiEnabled) {
+        OS_STATE.realOnline = navigator.onLine !== false;
+        checkRealInternet();
+      } else {
+        OS_STATE.realOnline = false;
+      }
+      refreshWifiUI();
+      showToast(OS_STATE.wifiEnabled ? 'Wi-Fi ON — checking internet...' : 'Wi-Fi turned OFF');
+    }
+
+    function refreshWifiUI() {
+      const toggle = document.getElementById('set-wifi-toggle');
+      const status = document.getElementById('set-wifi-status');
+      const detail = document.getElementById('set-wifi-detail');
+      const connected = hasRealInternet();
+      if (toggle) toggle.checked = OS_STATE.wifiEnabled;
+      if (status) {
+        if (!OS_STATE.wifiEnabled) {
+          status.textContent = 'Wi-Fi Off';
+          status.className = 'text-[11px] text-red-400 font-semibold';
+        } else if (connected) {
+          status.textContent = 'Connected to Internet';
+          status.className = 'text-[11px] text-emerald-400 font-semibold';
+        } else {
+          status.textContent = 'No Internet';
+          status.className = 'text-[11px] text-amber-400 font-semibold';
+        }
+      }
+      if (detail) {
+        const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+        const typeLabel = conn && conn.effectiveType ? conn.effectiveType.toUpperCase() : 'Browser Network';
+        detail.textContent = !OS_STATE.wifiEnabled
+          ? 'Radio disabled in CitadelOS Settings.'
+          : (connected ? `Live internet reachable (${typeLabel}).` : 'Cannot reach the internet right now.');
+      }
+    }
+
+    function setPerformanceMode(mode, silent = false) {
+      const nextMode = mode === 'optimize' ? 'optimize' : 'normal';
+      OS_STATE.performanceMode = nextMode;
+      safeStorage.set('citadel_perf_mode', nextMode);
+      applyPerformanceMode(nextMode, silent);
+      refreshPerformanceUI();
+      if (!silent) {
+        showToast(nextMode === 'optimize' ? 'Optimize Mode enabled for smooth performance' : 'Normal Mode enabled');
+      }
+    }
+
+    function applyPerformanceMode(mode, silent = false) {
+      const isOpt = mode === 'optimize';
+      document.body.classList.toggle('optimize-mode', isOpt);
+      if (isOpt) document.body.classList.add('no-glass');
+      else applyGlassSetting(OS_STATE.glassEnabled);
+      if (!silent) {
+        renderDesktopIcons();
+        renderStartMenuApps();
+        renderTaskbarApps();
+      }
+    }
+
+    function refreshPerformanceUI() {
+      const normalBtn = document.getElementById('perf-normal-btn');
+      const optBtn = document.getElementById('perf-optimize-btn');
+      const desc = document.getElementById('perf-mode-desc');
+      const isOpt = OS_STATE.performanceMode === 'optimize';
+      if (normalBtn) normalBtn.className = `p-2.5 rounded-lg border text-xs font-semibold transition cursor-pointer ${!isOpt ? 'accent-btn' : 'bg-white/5 border-white/10 text-gray-300 hover:bg-white/10'}`;
+      if (optBtn) optBtn.className = `p-2.5 rounded-lg border text-xs font-semibold transition cursor-pointer ${isOpt ? 'accent-btn' : 'bg-white/5 border-white/10 text-gray-300 hover:bg-white/10'}`;
+      if (desc) desc.textContent = isOpt ? 'Optimize Mode active: disables blur, animations, and background particles for ultra-smooth FPS.' : 'Normal Mode active: full visual effects, glow borders, and ambient particles.';
+    }
+
+    // Battery & Network Listeners
+    const BATTERY_STATE = { isChromebook: /\bCrOS\b/i.test(navigator.userAgent), available: false, level: null, charging: null };
+
+    function initBatteryMonitor() {
+      refreshBatteryUI();
+      if (typeof navigator.getBattery === 'function') {
+        navigator.getBattery().then(batt => {
+          if (typeof batt.level === 'number' && !Number.isNaN(batt.level)) {
+            BATTERY_STATE.available = true;
+            const sync = () => {
+              BATTERY_STATE.level = Math.max(0, Math.min(100, Math.round(batt.level * 100)));
+              BATTERY_STATE.charging = Boolean(batt.charging);
+              refreshBatteryUI();
+            };
+            sync();
+            batt.addEventListener('levelchange', sync);
+            batt.addEventListener('chargingchange', sync);
+          }
+        }).catch(() => {});
+      }
+      const onNetChange = () => {
+        if (!OS_STATE.wifiEnabled) { OS_STATE.realOnline = false; refreshWifiUI(); }
+        else { OS_STATE.realOnline = navigator.onLine !== false; refreshWifiUI(); checkRealInternet(); }
+      };
+      window.addEventListener('online', onNetChange);
+      window.addEventListener('offline', onNetChange);
+      if (OS_STATE.wifiEnabled) checkRealInternet();
+    }
+
+    function refreshBatteryUI() {
+      const pill = document.getElementById('taskbar-battery');
+      const pillIcon = document.getElementById('taskbar-battery-icon');
+      const pillPct = document.getElementById('taskbar-battery-pct');
+      const card = document.getElementById('set-battery-card');
+      const badge = document.getElementById('set-battery-device');
+      const pctEl = document.getElementById('set-battery-pct');
+      const subEl = document.getElementById('set-battery-sub');
+      const barEl = document.getElementById('set-battery-bar');
+
+      if (!BATTERY_STATE.available || typeof BATTERY_STATE.level !== 'number') {
+        if (pill) pill.classList.add('hidden');
+        if (card) card.classList.add('hidden');
+        return;
+      }
+      if (pill) {
+        pill.classList.remove('hidden');
+        pill.classList.add('flex');
+        pill.title = BATTERY_STATE.charging ? `${BATTERY_STATE.level}% (Charging)` : `${BATTERY_STATE.level}% Battery`;
+      }
+      if (pillIcon) pillIcon.textContent = BATTERY_STATE.charging ? '⚡' : '🔋';
+      if (pillPct) pillPct.textContent = `${BATTERY_STATE.level}%`;
+      if (card) card.classList.remove('hidden');
+      if (badge) badge.textContent = BATTERY_STATE.isChromebook ? 'Chromebook (ChromeOS)' : 'Device Battery';
+      if (pctEl) pctEl.textContent = `${BATTERY_STATE.level}%`;
+      if (subEl) subEl.textContent = BATTERY_STATE.charging ? (BATTERY_STATE.isChromebook ? 'Chromebook charging' : 'Charging') : (BATTERY_STATE.isChromebook ? 'Chromebook on battery' : 'On battery');
+      if (barEl) {
+        barEl.style.width = `${BATTERY_STATE.level}%`;
+        barEl.style.backgroundColor = BATTERY_STATE.level <= 20 ? '#ef4444' : 'var(--accent)';
+      }
+    }
+
+    // Store & Pinning
+    function isAppInstalled(appId) { return CORE_APPS.includes(appId) || OS_STATE.installedApps.includes(appId); }
+    function saveInstalledApps() { safeStorage.set('citadel_installed', JSON.stringify(OS_STATE.installedApps)); renderDesktopIcons(); renderStartMenuApps(); renderTaskbarApps(); renderStoreApps(); }
+    function installApp(appId) { if (isAppInstalled(appId)) return; OS_STATE.installedApps.push(appId); saveInstalledApps(); showToast(`Installed ${APPS.find(a => a.id === appId)?.name || appId}`); }
+    function uninstallApp(appId) {
+      if (CORE_APPS.includes(appId) || !isAppInstalled(appId)) return;
+      OS_STATE.installedApps = OS_STATE.installedApps.filter(id => id !== appId);
+      if (isAppPinned(appId)) { OS_STATE.pinnedApps = OS_STATE.pinnedApps.filter(id => id !== appId); safeStorage.set('citadel_pinned', JSON.stringify(OS_STATE.pinnedApps)); refreshSettingsPinsUI(); }
+      if (openWindows[appId]) closeWindow(appId);
+      saveInstalledApps();
+      showToast(`Uninstalled ${APPS.find(a => a.id === appId)?.name || appId}`);
+    }
+    function isAppPinned(appId) { return OS_STATE.pinnedApps.includes(appId); }
+    function savePinnedApps() { safeStorage.set('citadel_pinned', JSON.stringify(OS_STATE.pinnedApps)); renderTaskbarApps(); refreshSettingsPinsUI(); }
+    function pinApp(appId) { if (!APPS.some(a => a.id === appId) || isAppPinned(appId)) return false; OS_STATE.pinnedApps.push(appId); savePinnedApps(); showToast(`Pinned ${APPS.find(a => a.id === appId).name} to taskbar`); return true; }
+    function unpinApp(appId) { if (!isAppPinned(appId)) return false; OS_STATE.pinnedApps = OS_STATE.pinnedApps.filter(id => id !== appId); savePinnedApps(); showToast(`Unpinned ${APPS.find(a => a.id === appId)?.name || appId} from taskbar`); return true; }
+    function resetPinsToDefault() { OS_STATE.pinnedApps = ['google']; savePinnedApps(); showToast('Taskbar pins reset to Google only'); }
+
+    function refreshSettingsPinsUI() {
+      const listEl = document.getElementById('settings-pins-list');
+      if (!listEl) return;
+      if (OS_STATE.pinnedApps.length === 0) {
+        listEl.innerHTML = `<div class="text-xs text-gray-500 italic py-1">No apps pinned. Right-click any app to pin it!</div>`;
+        return;
+      }
+      listEl.innerHTML = OS_STATE.pinnedApps.map(id => {
+        const app = APPS.find(a => a.id === id);
+        if (!app) return '';
+        return `<div class="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-white/5 border border-white/10"><div class="flex items-center gap-2 text-xs text-gray-200"><span class="w-4 h-4 flex items-center justify-center scale-75">${app.icon}</span><span>${app.name}</span></div><button onclick="unpinApp('${id}')" class="text-[11px] px-2 py-0.5 rounded bg-white/5 hover:bg-red-500/20 hover:text-red-300 text-gray-400 transition cursor-pointer">Unpin</button></div>`;
+      }).join('');
+    }
+
+    // Desktop & Shell Rendering
+    function handleTaskbarClick(appId) {
+      if (!openWindows[appId]) openApp(appId);
+      else if (openWindows[appId].minimized) restoreWindow(appId);
+      else if (activeWindowId === appId) minimizeWindow(appId);
+      else focusWindow(appId);
+    }
+
+    function toggleStartMenu(force) {
+      const menu = document.getElementById('start-menu');
+      if (!menu) return;
+      if (typeof force === 'boolean') menu.classList.toggle('closed', !force);
+      else menu.classList.toggle('closed');
+    }
+
+    function setupDesktopEvents() {
+      const desktop = document.getElementById('desktop');
+      const ctx = document.getElementById('context-menu');
+      if (!desktop || !ctx) return;
+      desktop.addEventListener('click', () => {
+        document.querySelectorAll('.desktop-icon').forEach(i => i.classList.remove('selected'));
+        ctx.classList.add('hidden');
+        toggleStartMenu(false);
+      });
+      desktop.addEventListener('contextmenu', (e) => {
+        if (e.target.closest('.os-window')) return;
+        e.preventDefault();
+        ctx.style.left = Math.min(e.clientX, window.innerWidth - 220) + 'px';
+        ctx.style.top = Math.min(e.clientY, window.innerHeight - 170) + 'px';
+        ctx.classList.remove('hidden');
+        toggleStartMenu(false);
+      });
+    }
+
+    function contextAction(action) {
+      const ctx = document.getElementById('context-menu');
+      if (ctx) ctx.classList.add('hidden');
+      if (action === 'refresh') showToast('Desktop refreshed');
+      if (action === 'wallpaper') cycleWallpaper();
+      if (action === 'terminal') openApp('terminal');
+      if (action === 'notes') openApp('notes');
+    }
+
+    function renderDesktopIcons() {
+      const container = document.getElementById('desktop-icons');
+      if (!container) return;
+      const visibleApps = APPS.filter(app => isAppInstalled(app.id));
+      container.innerHTML = visibleApps.map(app => `
+        <div class="desktop-icon" data-app="${app.id}" onclick="selectIcon(this, event)" ondblclick="openApp('${app.id}')" oncontextmenu="openAppContextMenu(event, '${app.id}')">
+          <div class="w-11 h-11 rounded-xl bg-black/50 border border-white/10 flex items-center justify-center shadow-lg">${app.icon}</div>
+          <span>${app.name}</span>
+        </div>
+      `).join('');
+    }
+
+    function selectIcon(el, e) {
+      e.stopPropagation();
+      document.querySelectorAll('.desktop-icon').forEach(i => i.classList.remove('selected'));
+      el.classList.add('selected');
+      if (window.innerWidth < 768) openApp(el.dataset.app);
+    }
+
+    function renderStartMenuApps() {
+      const userEl = document.getElementById('start-username');
+      if (userEl) userEl.textContent = OS_STATE.username;
+      const container = document.getElementById('start-menu-apps');
+      if (!container) return;
+      const visibleApps = APPS.filter(app => isAppInstalled(app.id));
+      container.innerHTML = visibleApps.map(app => `
+        <button onclick="openApp('${app.id}'); toggleStartMenu(false);" oncontextmenu="openAppContextMenu(event, '${app.id}')" class="flex flex-col items-center gap-1.5 p-2.5 rounded-xl hover:bg-white/10 transition cursor-pointer">
+          <div class="w-9 h-9 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center">${app.icon}</div>
+          <span class="text-[11px] text-gray-200 truncate w-full text-center">${app.name}</span>
+        </button>
+      `).join('');
+    }
+
+    function renderTaskbarApps() {
+      const container = document.getElementById('taskbar-apps');
+      if (!container) return;
+      const visibleIds = [...OS_STATE.pinnedApps];
+      Object.keys(openWindows).forEach(id => { if (!visibleIds.includes(id)) visibleIds.push(id); });
+      container.innerHTML = visibleIds.map(id => {
+        const app = APPS.find(a => a.id === id);
+        if (!app) return '';
+        const isOpen = !!openWindows[app.id];
+        const isActive = activeWindowId === app.id && isOpen && !openWindows[app.id].minimized;
+        return `<button onclick="handleTaskbarClick('${app.id}')" oncontextmenu="openAppContextMenu(event, '${app.id}')" class="taskbar-app-btn ${isOpen ? 'is-open' : ''} ${isActive ? 'is-active' : ''}" title="${app.name}"><span class="scale-90">${app.icon}</span></button>`;
+      }).join('');
+    }
+
+    function openAppContextMenu(e, appId) {
+      e.preventDefault();
+      e.stopPropagation();
+      const ctx = document.getElementById('context-menu');
+      if (!ctx) return;
+      const pinned = isAppPinned(appId);
+      const installed = isAppInstalled(appId);
+      const isCore = CORE_APPS.includes(appId);
+      ctx.innerHTML = `
+        <button class="w-full text-left px-3 py-2 text-xs rounded-md hover:bg-white/10 flex items-center gap-2.5 text-gray-200" onclick="openApp('${appId}'); document.getElementById('context-menu').classList.add('hidden');"><span>↗</span> Open</button>
+        ${installed ? `<button class="w-full text-left px-3 py-2 text-xs rounded-md hover:bg-white/10 flex items-center gap-2.5 text-gray-200" onclick="${pinned ? `unpinApp('${appId}')` : `pinApp('${appId}')`}; document.getElementById('context-menu').classList.add('hidden');"><span>${pinned ? '✕' : '📌'}</span> ${pinned ? 'Unpin from Taskbar' : 'Pin to Taskbar'}</button>` : ''}
+        ${!isCore && installed ? `<div class="my-1 border-t border-white/10"></div><button class="w-full text-left px-3 py-2 text-xs rounded-md hover:bg-red-500/20 flex items-center gap-2.5 text-red-300" onclick="uninstallApp('${appId}'); document.getElementById('context-menu').classList.add('hidden');"><span>🗑</span> Uninstall</button>` : ''}
+      `;
+      ctx.style.left = Math.min(e.clientX, window.innerWidth - 220) + 'px';
+      ctx.style.top = Math.min(e.clientY, window.innerHeight - 150) + 'px';
+      ctx.classList.remove('hidden');
+      toggleStartMenu(false);
+    }
+
+    function renderStoreApps() {
+      const grid = document.getElementById('store-apps-grid');
+      if (!grid) return;
+      const optionalApps = APPS.filter(a => !CORE_APPS.includes(a.id));
+      grid.innerHTML = optionalApps.map(app => {
+        const installed = isAppInstalled(app.id);
+        return `
+          <div class="p-3 rounded-xl bg-white/5 border border-white/10 flex items-start gap-3 hover:border-white/20 transition">
+            <div class="w-10 h-10 rounded-lg bg-black/50 border border-white/10 flex items-center justify-center shrink-0">${app.icon}</div>
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <div class="text-xs font-bold text-white truncate">${app.name}</div>
+                <span class="text-[10px] px-1.5 py-0.5 rounded bg-white/5 text-gray-400">${app.category}</span>
+              </div>
+              <p class="text-[11px] text-gray-400 mt-1 leading-snug">${app.desc}</p>
+              <div class="mt-2.5 flex items-center gap-2">
+                ${installed
+                  ? `<button onclick="openApp('${app.id}')" class="px-2.5 py-1 rounded-md bg-white/10 hover:bg-white/15 text-[11px] text-white cursor-pointer">Open</button><button onclick="uninstallApp('${app.id}')" class="px-2.5 py-1 rounded-md bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-[11px] text-red-300 cursor-pointer">Uninstall</button>`
+                  : `<button onclick="installApp('${app.id}')" class="accent-btn px-3 py-1 rounded-md text-[11px] font-semibold cursor-pointer">Install</button>`}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // Window Management
+    function openApp(appId) {
+      const app = APPS.find(a => a.id === appId);
+      if (!app) return;
+      if (!isAppInstalled(appId)) { showToast(`${app.name} is not installed. Open Citadel Store to install it.`); return; }
+      if (openWindows[appId]) {
+        if (openWindows[appId].minimized) restoreWindow(appId);
+        else focusWindow(appId);
+        return;
+      }
+      const layer = document.getElementById('windows-layer');
+      if (!layer) return;
+      const win = document.createElement('div');
+      win.className = 'os-window pointer-events-auto';
+      win.id = `win-${appId}`;
+      const width = Math.min(app.width, window.innerWidth - 20);
+      const height = Math.min(app.height, window.innerHeight - 80);
+      const offset = Object.keys(openWindows).length * 24;
+      const left = Math.max(10, Math.min(window.innerWidth - width - 10, (window.innerWidth - width) / 2 + offset - 30));
+      const top = Math.max(10, Math.min(window.innerHeight - height - 62, (window.innerHeight - 52 - height) / 2 + offset - 20));
+      win.style.width = `${width}px`;
+      win.style.height = `${height}px`;
+      win.style.left = `${left}px`;
+      win.style.top = `${top}px`;
+      win.innerHTML = `
+        <div class="window-titlebar">
+          <div class="flex items-center gap-2 text-xs font-semibold text-gray-100 pointer-events-none"><span class="w-4 h-4 flex items-center justify-center scale-75">${app.icon}</span><span>${app.name}</span></div>
+          <div class="flex items-center gap-1">
+            <button class="window-ctrl-btn" title="Minimize" onclick="minimizeWindow('${appId}')">−</button>
+            <button class="window-ctrl-btn" title="Maximize" onclick="toggleMaximize('${appId}')">□</button>
+            <button class="window-ctrl-btn close-btn" title="Close" onclick="closeWindow('${appId}')">×</button>
+          </div>
+        </div>
+        <div class="flex-1 overflow-y-auto overflow-x-hidden relative bg-[#0c0e14]/80">${getAppMarkup(appId)}</div>
+      `;
+      win.addEventListener('mousedown', () => focusWindow(appId));
+      win.addEventListener('touchstart', () => focusWindow(appId), { passive: true });
+      layer.appendChild(win);
+      openWindows[appId] = { el: win, minimized: false, maximized: false };
+      makeDraggable(win, appId);
+      initAppLogic(appId);
+      focusWindow(appId);
+    }
+
+    function focusWindow(appId) {
+      if (!openWindows[appId]) return;
+      document.querySelectorAll('.os-window').forEach(w => w.classList.remove('active-window'));
+      const win = openWindows[appId].el;
+      win.style.zIndex = ++zIndexCounter;
+      win.classList.add('active-window');
+      activeWindowId = appId;
+      renderTaskbarApps();
+    }
+
+    function minimizeWindow(appId) {
+      if (!openWindows[appId]) return;
+      openWindows[appId].minimized = true;
+      openWindows[appId].el.classList.add('minimized');
+      openWindows[appId].el.classList.remove('active-window');
+      if (activeWindowId === appId) activeWindowId = null;
+      renderTaskbarApps();
+    }
+
+    function restoreWindow(appId) {
+      if (!openWindows[appId]) return;
+      openWindows[appId].minimized = false;
+      openWindows[appId].el.classList.remove('minimized');
+      focusWindow(appId);
+    }
+
+    function toggleMaximize(appId) {
+      const entry = openWindows[appId];
+      if (!entry) return;
+      entry.maximized = !entry.maximized;
+      entry.el.classList.toggle('maximized', entry.maximized);
+      focusWindow(appId);
+    }
+
+    function closeWindow(appId) {
+      if (!openWindows[appId]) return;
+      openWindows[appId].el.remove();
+      delete openWindows[appId];
+      if (activeWindowId === appId) activeWindowId = null;
+      renderTaskbarApps();
+    }
+
+    function makeDraggable(win, appId) {
+      const bar = win.querySelector('.window-titlebar');
+      if (!bar) return;
+      let dragging = false, offsetX = 0, offsetY = 0;
+      const onStart = (e) => {
+        if (e.target.closest('.window-ctrl-btn') || openWindows[appId]?.maximized) return;
+        dragging = true;
+        focusWindow(appId);
+        const point = e.touches ? e.touches[0] : e;
+        offsetX = point.clientX - win.offsetLeft;
+        offsetY = point.clientY - win.offsetTop;
+      };
+      const onMove = (e) => {
+        if (!dragging) return;
+        const point = e.touches ? e.touches[0] : e;
+        win.style.left = Math.max(-win.offsetWidth + 80, Math.min(window.innerWidth - 80, point.clientX - offsetX)) + 'px';
+        win.style.top = Math.max(0, Math.min(window.innerHeight - 90, point.clientY - offsetY)) + 'px';
+      };
+      const onEnd = () => { dragging = false; };
+      bar.addEventListener('mousedown', onStart);
+      bar.addEventListener('touchstart', onStart, { passive: true });
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('touchmove', onMove, { passive: true });
+      window.addEventListener('mouseup', onEnd);
+      window.addEventListener('touchend', onEnd);
+    }
+
+    // Built-in Apps UI & Logic
+    function getAppMarkup(id) {
+      switch (id) {
+        case 'store':
+          return `<div class="h-full flex flex-col"><div class="p-4 border-b border-white/10 bg-black/30 flex items-center justify-between gap-3"><div><h2 class="text-sm font-bold text-white">Citadel <span class="accent-text">Store</span></h2><p class="text-[11px] text-gray-400">Install or uninstall apps anytime to keep your desktop clean.</p></div><span class="text-[10px] px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-gray-300 font-mono-code shrink-0">Core: Google, Settings, Store</span></div><div id="store-apps-grid" class="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 overflow-y-auto flex-1"></div></div>`;
+        case 'calculator':
+          return `<div class="p-3 h-full flex flex-col gap-2.5"><div class="bg-black/60 border border-white/10 rounded-xl p-3 text-right"><div id="calc-expr" class="text-[11px] text-gray-500 h-4 font-mono-code truncate"></div><div id="calc-display" class="text-2xl font-bold font-mono-code text-white truncate">0</div></div><div class="grid grid-cols-4 gap-2 flex-1"><button class="calc-btn op" onclick="calcInput('C')">C</button><button class="calc-btn op" onclick="calcInput('DEL')">⌫</button><button class="calc-btn op" onclick="calcInput('%')">%</button><button class="calc-btn op" onclick="calcInput('/')">÷</button><button class="calc-btn" onclick="calcInput('7')">7</button><button class="calc-btn" onclick="calcInput('8')">8</button><button class="calc-btn" onclick="calcInput('9')">9</button><button class="calc-btn op" onclick="calcInput('*')">×</button><button class="calc-btn" onclick="calcInput('4')">4</button><button class="calc-btn" onclick="calcInput('5')">5</button><button class="calc-btn" onclick="calcInput('6')">6</button><button class="calc-btn op" onclick="calcInput('-')">−</button><button class="calc-btn" onclick="calcInput('1')">1</button><button class="calc-btn" onclick="calcInput('2')">2</button><button class="calc-btn" onclick="calcInput('3')">3</button><button class="calc-btn op" onclick="calcInput('+')">+</button><button class="calc-btn col-span-2" onclick="calcInput('0')">0</button><button class="calc-btn" onclick="calcInput('.')">.</button><button class="calc-btn eq" onclick="calcInput('=')">=</button></div></div>`;
+        case 'notes':
+          return `<div class="h-full flex flex-col"><div class="px-3 py-1.5 bg-white/5 border-b border-white/10 flex items-center justify-between text-[11px] text-gray-400"><span>Auto-saved to browser</span><span id="notes-status" class="accent-text">Saved</span></div><textarea id="notes-area" class="flex-1 w-full bg-transparent p-3.5 text-sm text-gray-100 outline-none resize-none leading-relaxed font-mono-code" placeholder="Type your notes here..."></textarea></div>`;
+        case 'terminal':
+          return `<div class="h-full flex flex-col bg-[#06070a] p-3 font-mono-code text-xs text-gray-200 selectable" id="term-container"><div id="term-output" class="flex-1 overflow-y-auto space-y-1.5 pb-2"><div class="accent-text font-bold">CitadelOS Shell v1.0</div><div class="text-gray-400">Type <span class="accent-gold">help</span> for available commands.</div></div><div class="flex items-center gap-2 border-t border-white/10 pt-2"><span class="accent-text shrink-0">${escapeHtml(OS_STATE.username)}@citadel:~$</span><input id="term-input" type="text" autocomplete="off" class="flex-1 bg-transparent outline-none text-white" placeholder="enter command..." /></div></div>`;
+        case 'settings':
+          return `<div class="p-4 space-y-5 text-sm"><div><h3 class="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-2">Performance Mode</h3><div class="grid grid-cols-2 gap-2"><button id="perf-normal-btn" onclick="setPerformanceMode('normal')" class="p-2.5 rounded-lg border text-xs font-semibold transition cursor-pointer">Normal Mode</button><button id="perf-optimize-btn" onclick="setPerformanceMode('optimize')" class="p-2.5 rounded-lg border text-xs font-semibold transition cursor-pointer">Optimize Mode</button></div><p id="perf-mode-desc" class="text-[11px] text-gray-400 mt-1.5"></p></div><div><div class="flex items-center justify-between mb-2"><h3 class="text-xs font-semibold uppercase tracking-wider text-gray-400">Volume & Audio</h3><span id="set-volume-label" class="text-xs font-mono-code accent-text">${OS_STATE.muted ? 'Muted (0%)' : OS_STATE.volume + '%'}</span></div><div class="p-3 rounded-lg bg-white/5 border border-white/10 flex items-center gap-3"><button id="set-mute-btn" onclick="toggleMute()" class="px-2.5 py-1.5 rounded-md bg-white/10 hover:bg-white/15 text-xs text-white cursor-pointer shrink-0">${OS_STATE.muted || OS_STATE.volume === 0 ? 'Unmute' : 'Mute'}</button><input id="set-volume-slider" type="range" min="0" max="100" value="${OS_STATE.volume}" oninput="setVolume(this.value)" onchange="playUiClickTone()" class="flex-1 accent-[var(--accent)] cursor-pointer" /></div></div><div><div class="flex items-center justify-between mb-2"><h3 class="text-xs font-semibold uppercase tracking-wider text-gray-400">Internet & Wi-Fi</h3><label class="relative inline-flex items-center cursor-pointer"><input id="set-wifi-toggle" type="checkbox" ${OS_STATE.wifiEnabled ? 'checked' : ''} onchange="toggleWifi(this.checked)" class="sr-only peer" /><div class="w-9 h-5 bg-white/15 rounded-full peer peer-checked:bg-[var(--accent)] after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div></label></div><div class="p-3 rounded-lg bg-white/5 border border-white/10 space-y-2"><div class="flex items-center justify-between gap-2"><span id="set-wifi-status" class="text-[11px]"></span><button onclick="checkRealInternet()" class="text-[11px] px-2 py-0.5 rounded bg-white/10 hover:bg-white/15 text-gray-200 cursor-pointer">Recheck</button></div><p id="set-wifi-detail" class="text-[11px] text-gray-400"></p></div></div><div id="set-battery-card" class="hidden p-3 rounded-lg bg-white/5 border border-white/10 space-y-2"><div class="flex items-center justify-between"><span class="text-xs font-semibold text-gray-100">Battery</span><span id="set-battery-device" class="text-[10px] px-2 py-0.5 rounded bg-white/5 text-gray-400 font-mono-code"></span></div><div class="flex items-baseline justify-between"><span id="set-battery-pct" class="text-lg font-bold font-mono-code accent-text">--%</span><span id="set-battery-sub" class="text-[11px] text-gray-400 text-right"></span></div><div class="w-full h-2 rounded-full bg-black/50 overflow-hidden border border-white/10"><div id="set-battery-bar" class="h-full transition-all duration-300" style="width:0%; background:var(--accent);"></div></div></div><div><h3 class="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-2">Username / Profile</h3><div class="flex gap-2"><input id="set-username" type="text" value="${escapeHtml(OS_STATE.username)}" class="flex-1 bg-black/50 border border-white/15 rounded-lg px-3 py-2 text-xs text-white outline-none focus:border-[var(--accent)]" /><button onclick="saveUsername()" class="accent-btn px-3 py-2 rounded-lg text-xs font-semibold cursor-pointer">Save</button></div></div><div><h3 class="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-2">Theme & Accent Glow</h3><div class="grid grid-cols-2 sm:grid-cols-4 gap-2"><button onclick="setTheme('blue')" class="p-2 rounded-lg bg-white/5 border border-white/10 hover:border-[#00d4ff] text-xs flex items-center justify-center gap-1.5 cursor-pointer"><span class="w-3 h-3 rounded-full bg-[#00d4ff]"></span> Blue</button><button onclick="setTheme('gold')" class="p-2 rounded-lg bg-white/5 border border-white/10 hover:border-[#f5c542] text-xs flex items-center justify-center gap-1.5 cursor-pointer"><span class="w-3 h-3 rounded-full bg-[#f5c542]"></span> Gold</button><button onclick="setTheme('crimson')" class="p-2 rounded-lg bg-white/5 border border-white/10 hover:border-[#ff3b5c] text-xs flex items-center justify-center gap-1.5 cursor-pointer"><span class="w-3 h-3 rounded-full bg-[#ff3b5c]"></span> Crimson</button><button onclick="setTheme('emerald')" class="p-2 rounded-lg bg-white/5 border border-white/10 hover:border-[#10b981] text-xs flex items-center justify-center gap-1.5 cursor-pointer"><span class="w-3 h-3 rounded-full bg-[#10b981]"></span> Emerald</button></div></div><div><h3 class="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-2">Wallpaper / Background</h3><div class="grid grid-cols-2 gap-2"><button onclick="setWallpaper('grid')" class="p-2 rounded-lg bg-white/5 border border-white/10 hover:border-[var(--accent)] text-xs cursor-pointer">Obsidian Grid</button><button onclick="setWallpaper('nebula')" class="p-2 rounded-lg bg-white/5 border border-white/10 hover:border-[var(--accent)] text-xs cursor-pointer">Subtle Lightning Glow</button><button onclick="setWallpaper('matte')" class="p-2 rounded-lg bg-white/5 border border-white/10 hover:border-[var(--accent)] text-xs cursor-pointer">Solid Matte Black</button><button onclick="setWallpaper('midnight')" class="p-2 rounded-lg bg-white/5 border border-white/10 hover:border-[var(--accent)] text-xs cursor-pointer">Deep Midnight</button></div></div><div class="flex items-center justify-between p-3 rounded-lg bg-white/5 border border-white/10"><div><div class="text-xs font-semibold text-gray-100">Window Glass Blur & Glow</div><div class="text-[11px] text-gray-400">Frosted glass panels and active glow borders</div></div><label class="relative inline-flex items-center cursor-pointer"><input type="checkbox" ${OS_STATE.glassEnabled ? 'checked' : ''} onchange="toggleGlassEffect(this.checked)" class="sr-only peer" /><div class="w-9 h-5 bg-white/15 rounded-full peer peer-checked:bg-[var(--accent)] after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div></label></div><div class="flex items-center justify-between p-3 rounded-lg bg-white/5 border border-white/10"><div><div class="text-xs font-semibold text-gray-100">Skip Boot Animation</div><div class="text-[11px] text-gray-400">Boot straight to desktop with 0ms delay</div></div><label class="relative inline-flex items-center cursor-pointer"><input type="checkbox" ${OS_STATE.skipBoot ? 'checked' : ''} onchange="toggleSkipBoot(this.checked)" class="sr-only peer" /><div class="w-9 h-5 bg-white/15 rounded-full peer peer-checked:bg-[var(--accent)] after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div></label></div><div><div class="flex items-center justify-between mb-2"><h3 class="text-xs font-semibold uppercase tracking-wider text-gray-400">Pinned Taskbar Apps</h3><button onclick="resetPinsToDefault()" class="text-[11px] accent-text hover:underline cursor-pointer">Reset to Google only</button></div><div id="settings-pins-list" class="space-y-1.5"></div></div></div>`;
+        case 'system':
+          return `<div class="p-4 space-y-4 text-xs"><div class="flex items-center gap-3 pb-3 border-b border-white/10"><div class="w-12 h-12 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center"><svg class="w-7 h-7" viewBox="0 0 64 64" fill="none"><path d="M36 4L10 36H31L27 60L54 27H33L36 4Z" fill="var(--accent)"/></svg></div><div><div class="text-base font-bold">Citadel<span class="accent-text">OS</span> v1.0</div><div class="text-gray-400">Obsidian Browser Desktop Edition</div></div></div><div class="grid grid-cols-2 gap-2.5 font-mono-code"><div class="p-2.5 rounded-lg bg-white/5 border border-white/10"><div class="text-[10px] text-gray-500 uppercase">Operator</div><div class="mt-0.5 text-gray-100">${escapeHtml(OS_STATE.username)}</div></div><div class="p-2.5 rounded-lg bg-white/5 border border-white/10"><div class="text-[10px] text-gray-500 uppercase">Platform</div><div class="mt-0.5 text-gray-100 truncate">${escapeHtml(navigator.platform || 'Web Browser')}</div></div><div class="p-2.5 rounded-lg bg-white/5 border border-white/10"><div class="text-[10px] text-gray-500 uppercase">Live Clock</div><div class="mt-0.5 accent-text" id="sys-live-clock">--:--:--</div></div><div class="p-2.5 rounded-lg bg-white/5 border border-white/10"><div class="text-[10px] text-gray-500 uppercase">Session Uptime</div><div class="mt-0.5 accent-gold" id="sys-uptime">0m 0s</div></div></div><div class="p-2.5 rounded-lg bg-white/5 border border-white/10 font-mono-code text-[11px] text-gray-400 break-words"><span class="text-gray-500">Agent:</span> ${escapeHtml(navigator.userAgent)}</div></div>`;
+        case 'comms':
+          return `<div class="h-full flex"><aside class="w-36 bg-black/40 border-r border-white/10 p-2 flex flex-col gap-1 shrink-0"><div class="text-[10px] font-bold uppercase tracking-wider text-gray-500 px-2 py-1">Channels</div><button onclick="switchChannel('general')" id="ch-btn-general" class="text-left text-xs px-2.5 py-1.5 rounded-md hover:bg-white/10 cursor-pointer"># general</button><button onclick="switchChannel('gaming')" id="ch-btn-gaming" class="text-left text-xs px-2.5 py-1.5 rounded-md hover:bg-white/10 cursor-pointer"># gaming</button><button onclick="switchChannel('clips')" id="ch-btn-clips" class="text-left text-xs px-2.5 py-1.5 rounded-md hover:bg-white/10 cursor-pointer"># clips</button><div class="mt-auto p-2 rounded-lg bg-white/5 text-[10px] text-gray-400">Local preview mode</div></aside><section class="flex-1 flex flex-col min-w-0"><div class="px-3 py-2 border-b border-white/10 text-xs font-semibold flex items-center gap-2"><span class="accent-text">#</span> <span id="comms-channel-title">general</span></div><div id="comms-messages" class="flex-1 overflow-y-auto p-3 space-y-2.5 text-xs selectable"></div><form onsubmit="sendCommsMessage(event)" class="p-2.5 border-t border-white/10 flex gap-2"><input id="comms-input" type="text" placeholder="Message #general" class="flex-1 bg-white/5 border border-white/10 rounded-lg px-3 py-1.5 text-xs text-white outline-none focus:border-[var(--accent)]" /><button type="submit" class="accent-btn px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer">Send</button></form></section></div>`;
+        case 'google':
+          return `<div class="h-full flex flex-col items-center justify-center p-6 text-center gap-4"><div class="text-3xl font-extrabold tracking-tight"><span style="color:#00d4ff">G</span><span style="color:#f5c542">o</span><span style="color:#ffffff">o</span><span style="color:#00d4ff">g</span><span style="color:#f5c542">l</span><span style="color:#ff3b5c">e</span></div><form onsubmit="launchGoogleSearch(event)" class="w-full max-w-md flex gap-2"><input id="google-query" type="text" placeholder="Search the web..." class="flex-1 bg-white/5 border border-white/15 rounded-full px-4 py-2.5 text-sm text-white outline-none focus:border-[var(--accent)]" /><button type="submit" class="accent-btn px-5 py-2.5 rounded-full text-xs font-bold cursor-pointer">Search</button></form><div class="flex flex-wrap justify-center gap-2 text-[11px]"><button onclick="quickSearch('Gaming news')" class="px-3 py-1 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 cursor-pointer">Gaming News</button><button onclick="quickSearch('Discord updates')" class="px-3 py-1 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 cursor-pointer">Discord Updates</button><button onclick="quickSearch('Weather Ohio')" class="px-3 py-1 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 cursor-pointer">Weather</button></div><p class="text-[11px] text-gray-500 max-w-sm">Browsers block embedding Google directly in frames, so searches safely launch in a new tab right from CitadelOS.</p></div>`;
+        case 'youtube':
+          return `<div class="h-full flex flex-col"><div class="p-2.5 border-b border-white/10 flex flex-wrap gap-2 items-center bg-black/30"><input id="yt-input" type="text" placeholder="Paste YouTube URL or Video ID..." class="flex-1 min-w-[160px] bg-white/5 border border-white/15 rounded-lg px-3 py-1.5 text-xs text-white outline-none focus:border-[#ef4444]" /><button onclick="loadYouTubeVideo()" class="px-3 py-1.5 rounded-lg bg-[#ef4444] hover:bg-red-500 text-white text-xs font-semibold cursor-pointer">Load</button><a href="https://www.youtube.com" target="_blank" rel="noopener" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 text-xs">Open YouTube ↗</a></div><div id="yt-frame-wrap" class="flex-1 bg-black flex items-center justify-center p-4 text-center"><div class="space-y-2 max-w-xs"><div class="text-sm font-semibold text-gray-200">YouTube Embed Player</div><p class="text-xs text-gray-500">Paste any YouTube video link (e.g. <span class="text-gray-300">youtu.be/...</span> or video ID) above to watch it inside this window.</p></div></div></div>`;
+        case 'spotify':
+          return `<div class="h-full flex flex-col"><div class="p-2.5 border-b border-white/10 flex flex-wrap gap-2 items-center bg-black/30"><input id="sp-input" type="text" placeholder="Paste Spotify track, album, or playlist URL..." class="flex-1 min-w-[160px] bg-white/5 border border-white/15 rounded-lg px-3 py-1.5 text-xs text-white outline-none focus:border-[#1db954]" /><button onclick="loadSpotifyEmbed()" class="px-3 py-1.5 rounded-lg bg-[#1db954] hover:brightness-110 text-black text-xs font-bold cursor-pointer">Load</button><a href="https://open.spotify.com" target="_blank" rel="noopener" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 text-xs">Open Spotify ↗</a></div><div id="sp-frame-wrap" class="flex-1 bg-[#121212] flex items-center justify-center p-4 text-center"><div class="space-y-2 max-w-xs"><div class="text-sm font-semibold text-gray-200">Spotify Embed Player</div><p class="text-xs text-gray-500">Paste any public Spotify track, album, or playlist link above to load the official player right inside CitadelOS.</p></div></div></div>`;
+      }
+    }
+
+    function initAppLogic(id) {
+      if (id === 'notes') {
+        const area = document.getElementById('notes-area');
+        const status = document.getElementById('notes-status');
+        if (!area || !status) return;
+        area.value = OS_STATE.notes;
+        area.addEventListener('input', () => {
+          OS_STATE.notes = area.value;
+          safeStorage.set('citadel_notes', area.value);
+          status.textContent = 'Saving...';
+          clearTimeout(window._noteSaveT);
+          window._noteSaveT = setTimeout(() => { status.textContent = 'Saved'; }, 400);
+        });
+      }
+      if (id === 'terminal') {
+        const input = document.getElementById('term-input');
+        if (!input) return;
+        input.focus();
+        input.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') { handleTerminalCommand(input.value.trim()); input.value = ''; }
+        });
+      }
+      if (id === 'comms') switchChannel(OS_STATE.activeChannel);
+      if (id === 'system') updateClock();
+      if (id === 'settings') { refreshSettingsPinsUI(); refreshVolumeUI(); refreshWifiUI(); refreshPerformanceUI(); refreshBatteryUI(); }
+      if (id === 'store') renderStoreApps();
+    }
+
+    // Calculator
+    let calcExpr = '';
+    function calcInput(val) {
+      const disp = document.getElementById('calc-display');
+      const exprEl = document.getElementById('calc-expr');
+      if (!disp || !exprEl) return;
+      if (val === 'C') { calcExpr = ''; disp.textContent = '0'; exprEl.textContent = ''; return; }
+      if (val === 'DEL') { calcExpr = calcExpr.slice(0, -1); disp.textContent = calcExpr || '0'; return; }
+      if (val === '=') {
+        if (!calcExpr) return;
+        try {
+          const safe = calcExpr.replace(/[^0-9+\-*/.%()]/g, '');
+          const result = Function('"use strict";return (' + safe + ')')();
+          exprEl.textContent = calcExpr + ' =';
+          calcExpr = String(Number.isFinite(result) ? parseFloat(result.toFixed(8)) : 'Error');
+          disp.textContent = calcExpr;
+          if (calcExpr === 'Error') calcExpr = '';
+        } catch { disp.textContent = 'Error'; calcExpr = ''; }
+        return;
+      }
+      calcExpr += val;
+      disp.textContent = calcExpr;
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (activeWindowId !== 'calculator') return;
+      if (['0','1','2','3','4','5','6','7','8','9','.','+','-','*','/','%'].includes(e.key)) calcInput(e.key);
+      else if (e.key === 'Enter') calcInput('=');
+      else if (e.key === 'Backspace') calcInput('DEL');
+      else if (e.key === 'Escape') calcInput('C');
+    });
+
+    // Terminal
+    function handleTerminalCommand(cmd) {
+      const out = document.getElementById('term-output');
+      if (!out || !cmd) return;
+      const line = document.createElement('div');
+      line.innerHTML = `<span class="accent-text">${escapeHtml(OS_STATE.username)}@citadel:~$</span> ${escapeHtml(cmd)}`;
+      out.appendChild(line);
+      const lower = cmd.toLowerCase();
+      let reply = '';
+      if (lower === 'help') reply = `Commands: <span class="accent-gold">help, theme blue/gold/red/emerald, pin &lt;app&gt;, unpin &lt;app&gt;, ls, whoami, date, neofetch, matrix, clear</span>`;
+      else if (lower === 'theme blue') { setTheme('blue'); reply = 'Theme updated to Electric Blue.'; }
+      else if (lower === 'theme gold') { setTheme('gold'); reply = 'Theme updated to Lightning Gold.'; }
+      else if (lower === 'theme red' || lower === 'theme crimson') { setTheme('crimson'); reply = 'Theme updated to Crimson.'; }
+      else if (lower === 'theme emerald') { setTheme('emerald'); reply = 'Theme updated to Emerald.'; }
+      else if (lower.startsWith('pin ')) {
+        const target = lower.slice(4).trim();
+        const found = APPS.find(a => a.id === target || a.name.toLowerCase() === target);
+        reply = found ? (pinApp(found.id) ? `Pinned ${found.name} to taskbar.` : `${found.name} is already pinned.`) : `<span class="text-red-400">App not found:</span> ${escapeHtml(target)}`;
+      } else if (lower.startsWith('unpin ')) {
+        const target = lower.slice(6).trim();
+        const found = APPS.find(a => a.id === target || a.name.toLowerCase() === target);
+        reply = found ? (unpinApp(found.id) ? `Unpinned ${found.name} from taskbar.` : `${found.name} is not pinned.`) : `<span class="text-red-400">App not found:</span> ${escapeHtml(target)}`;
+      } else if (lower === 'ls') reply = APPS.map(a => `<span class="accent-text">${a.id}</span>`).join('  ');
+      else if (lower === 'whoami') reply = escapeHtml(OS_STATE.username);
+      else if (lower === 'date') reply = escapeHtml(new Date().toString());
+      else if (lower === 'clear') { out.innerHTML = ''; return; }
+      else if (lower === 'neofetch') reply = `<pre class="accent-text leading-snug">   ⚡ CitadelOS v1.0\n   ----------------\n   Host: Browser WebOS\n   User: ${escapeHtml(OS_STATE.username)}\n   Theme: ${escapeHtml(OS_STATE.theme)}\n   Wallpaper: ${escapeHtml(OS_STATE.wallpaper)}\n   Kernel: Obsidian Core</pre>`;
+      else if (lower === 'matrix') reply = `<span class="text-green-400">01000011 01101001 01110100 01100001 01100100 01100101 01101100 // Follow the lightning.</span>`;
+      else reply = `<span class="text-red-400">Command not found:</span> ${escapeHtml(cmd)} (try <span class="accent-gold">help</span>)`;
+      const resp = document.createElement('div');
+      resp.className = 'text-gray-300';
+      resp.innerHTML = reply;
+      out.appendChild(resp);
+      out.scrollTop = out.scrollHeight;
+    }
+
+    // Profile, Comms & Media Embeds
+    function saveUsername() {
+      const input = document.getElementById('set-username');
+      if (!input) return;
+      const val = input.value.trim();
+      if (!val) return;
+      OS_STATE.username = val;
+      safeStorage.set('citadel_username', val);
+      const startUser = document.getElementById('start-username');
+      if (startUser) startUser.textContent = val;
+      showToast(`Username saved: ${val}`);
+    }
+
+    function switchChannel(ch) {
+      OS_STATE.activeChannel = ch;
+      ['general', 'gaming', 'clips'].forEach(name => {
+        const btn = document.getElementById(`ch-btn-${name}`);
+        if (btn) btn.className = `text-left text-xs px-2.5 py-1.5 rounded-md cursor-pointer ${name === ch ? 'bg-white/10 text-white font-semibold' : 'text-gray-400 hover:bg-white/5'}`;
+      });
+      const title = document.getElementById('comms-channel-title');
+      const input = document.getElementById('comms-input');
+      if (title) title.textContent = ch;
+      if (input) input.placeholder = `Message #${ch}`;
+      renderCommsMessages();
+    }
+
+    function renderCommsMessages() {
+      const box = document.getElementById('comms-messages');
+      if (!box) return;
+      const list = OS_STATE.messages[OS_STATE.activeChannel] || [];
+      box.innerHTML = list.map(m => `<div class="flex flex-col"><div class="flex items-baseline gap-2"><span class="font-bold" style="color:${m.color}">${escapeHtml(m.user)}</span><span class="text-[10px] text-gray-500">${escapeHtml(m.time)}</span></div><div class="text-gray-200">${escapeHtml(m.text)}</div></div>`).join('');
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function sendCommsMessage(e) {
+      e.preventDefault();
+      const input = document.getElementById('comms-input');
+      if (!input) return;
+      const text = input.value.trim();
+      if (!text) return;
+      OS_STATE.messages[OS_STATE.activeChannel].push({ user: OS_STATE.username, time: new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), text, color: 'var(--accent)' });
+      input.value = '';
+      renderCommsMessages();
+    }
+
+    function launchGoogleSearch(e) { e.preventDefault(); const q = document.getElementById('google-query')?.value.trim(); if (q) window.open(`https://www.google.com/search?q=${encodeURIComponent(q)}`, '_blank', 'noopener'); }
+    function quickSearch(q) { window.open(`https://www.google.com/search?q=${encodeURIComponent(q)}`, '_blank', 'noopener'); }
+
+    function loadYouTubeVideo() {
+      const raw = document.getElementById('yt-input')?.value.trim();
+      if (!raw) return;
+      let vid = raw;
+      const match = raw.match(/(?:v=|youtu\.be\/|embed\/|shorts\/)([a-zA-Z0-9_-]{11})/);
+      if (match) vid = match[1];
+      const wrap = document.getElementById('yt-frame-wrap');
+      if (!wrap) return;
+      wrap.className = 'flex-1 bg-black';
+      wrap.innerHTML = `<iframe class="w-full h-full border-0" src="https://www.youtube.com/embed/${encodeURIComponent(vid)}?autoplay=1" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>`;
+      applyVolumeToMedia();
+    }
+
+    function loadSpotifyEmbed() {
+      const raw = document.getElementById('sp-input')?.value.trim();
+      if (!raw) return;
+      let embedUrl = raw;
+      if (raw.includes('open.spotify.com/') && !raw.includes('/embed/')) embedUrl = raw.replace('open.spotify.com/', 'open.spotify.com/embed/');
+      const wrap = document.getElementById('sp-frame-wrap');
+      if (!wrap) return;
+      wrap.className = 'flex-1 bg-[#121212]';
+      wrap.innerHTML = `<iframe class="w-full h-full border-0" src="${escapeHtml(embedUrl)}" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy"></iframe>`;
+      applyVolumeToMedia();
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[s]));
+    }
+
+    // Ambient Particle Background
+    function initParticles() {
+      const canvas = document.getElementById('ambient-canvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      let w = window.innerWidth, h = window.innerHeight;
+      const particles = Array.from({ length: 32 }, () => ({ x: Math.random(), y: Math.random(), vx: (Math.random() - 0.5) * 0.00025, vy: (Math.random() - 0.5) * 0.00025, r: Math.random() * 1.6 + 0.6 }));
+      function resize() { w = canvas.width = window.innerWidth; h = canvas.height = window.innerHeight; }
+      resize();
+      window.addEventListener('resize', resize);
+      function draw() {
+        if (OS_STATE.performanceMode === 'optimize') { ctx.clearRect(0, 0, w, h); requestAnimationFrame(draw); return; }
+        ctx.clearRect(0, 0, w, h);
+        const accent = getComputedStyle(document.body).getPropertyValue('--accent').trim() || '#00d4ff';
+        ctx.fillStyle = accent;
+        particles.forEach(p => {
+          p.x += p.vx; p.y += p.vy;
+          if (p.x < 0) p.x = 1; if (p.x > 1) p.x = 0;
+          if (p.y < 0) p.y = 1; if (p.y > 1) p.y = 0;
+          ctx.globalAlpha = 0.25;
+          ctx.beginPath();
+          ctx.arc(p.x * w, p.y * h, p.r, 0, Math.PI * 2);
+          ctx.fill();
+        });
+        requestAnimationFrame(draw);
+      }
+      draw();
+    }
+  </script>
+</body>
+</html>
+```
