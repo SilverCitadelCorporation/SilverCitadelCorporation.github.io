@@ -1,0 +1,586 @@
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CitadelOS</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" /></noscript>
+
+  <style>
+    :root {
+      --accent: #00d4ff;
+      --accent-secondary: #f5c542;
+      --accent-glow: rgba(0, 212, 255, 0.35);
+      --accent-soft: rgba(0, 212, 255, 0.14);
+      --bg-obsidian: #08090c;
+      --surface-glass: rgba(16, 18, 24, 0.82);
+      --surface-solid: #11131a;
+      --border-subtle: rgba(255, 255, 255, 0.08);
+    }
+
+    [data-theme="gold"] {
+      --accent: #f5c542;
+      --accent-secondary: #00d4ff;
+      --accent-glow: rgba(245, 197, 66, 0.38);
+      --accent-soft: rgba(245, 197, 66, 0.14);
+    }
+
+    [data-theme="crimson"] {
+      --accent: #ff3b5c;
+      --accent-secondary: #f5c542;
+      --accent-glow: rgba(255, 59, 92, 0.38);
+      --accent-soft: rgba(255, 59, 92, 0.14);
+    }
+
+    [data-theme="emerald"] {
+      --accent: #10b981;
+      --accent-secondary: #00d4ff;
+      --accent-glow: rgba(16, 185, 129, 0.38);
+      --accent-soft: rgba(16, 185, 129, 0.14);
+    }
+
+    body.no-glass .glass-panel,
+    body.no-glass .os-window,
+    body.no-glass #taskbar {
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      background: #101218 !important;
+    }
+
+    body.no-glass .os-window.active-window {
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.75) !important;
+    }
+
+    body.optimize-mode .glass-panel,
+    body.optimize-mode .os-window,
+    body.optimize-mode #taskbar {
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      background: #0e1016 !important;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.65) !important;
+    }
+
+    body.optimize-mode .os-window,
+    body.optimize-mode .os-window.active-window,
+    body.optimize-mode .taskbar-app-btn,
+    body.optimize-mode .desktop-icon,
+    body.optimize-mode .calc-btn,
+    body.optimize-mode #boot-screen,
+    body.optimize-mode #start-menu,
+    body.optimize-mode #toast {
+      transition: none !important;
+      animation: none !important;
+    }
+
+    body.optimize-mode .wallpaper-grid,
+    body.optimize-mode .wallpaper-nebula,
+    body.optimize-mode .wallpaper-carbon,
+    body.optimize-mode .wallpaper-midnight {
+      animation: none !important;
+      background-image: none !important;
+      background-color: #07080b !important;
+    }
+
+    body.optimize-mode .bolt-glow,
+    body.optimize-mode .boot-progress-fill,
+    body.optimize-mode .calc-btn.eq {
+      filter: none !important;
+      box-shadow: none !important;
+    }
+
+    body.optimize-mode #ambient-canvas {
+      display: none !important;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+    }
+
+    input, textarea, .selectable {
+      user-select: text;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg-obsidian);
+      color: #f3f4f6;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    .font-mono-code {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .wallpaper-grid {
+      background-color: #07080b;
+      background-image:
+        radial-gradient(circle at 20% 20%, var(--accent-soft) 0%, transparent 45%),
+        radial-gradient(circle at 80% 75%, rgba(245, 197, 66, 0.08) 0%, transparent 40%),
+        linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 42px 42px, 42px 42px;
+      animation: gridPulse 14s ease-in-out infinite alternate;
+    }
+
+    .wallpaper-nebula {
+      background-color: #06070a;
+      background-image:
+        radial-gradient(circle at 25% 30%, var(--accent-glow) 0%, transparent 45%),
+        radial-gradient(circle at 75% 65%, rgba(245, 197, 66, 0.22) 0%, transparent 45%),
+        radial-gradient(circle at 50% 50%, rgba(20, 24, 38, 0.9) 0%, #050608 100%);
+      background-size: 100% 100%;
+    }
+
+    .wallpaper-carbon {
+      background-color: #0a0b0e;
+      background-image:
+        linear-gradient(27deg, #101217 5px, transparent 5px),
+        linear-gradient(207deg, #101217 5px, transparent 5px),
+        linear-gradient(27deg, #151820 5px, transparent 5px),
+        linear-gradient(207deg, #151820 5px, transparent 5px),
+        linear-gradient(90deg, #0d0f14 10px, transparent 10px),
+        linear-gradient(#0d0f14 25%, #0b0c10 25%, #0b0c10 50%, transparent 50%, transparent 75%, #12141b 75%, #12141b);
+      background-size: 20px 20px;
+      background-position: 0 5px, 10px 0, 0 10px, 10px 5px, 0 0, 0 0;
+    }
+
+    .wallpaper-matte {
+      background: #07080a;
+    }
+
+    .wallpaper-midnight {
+      background: linear-gradient(135deg, #05070d 0%, #0a1020 50%, #050608 100%);
+    }
+
+    @keyframes gridPulse {
+      0% { background-position: 0 0, 0 0, 0 0, 0 0; }
+      100% { background-position: 0 0, 0 0, 42px 42px, 42px 42px; }
+    }
+
+    #boot-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 99999;
+      background: #050608;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      transition: opacity 0.35s ease, visibility 0.35s ease;
+      cursor: pointer;
+    }
+
+    #boot-screen.hidden-boot {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .bolt-glow {
+      filter: drop-shadow(0 0 18px var(--accent)) drop-shadow(0 0 36px rgba(245, 197, 66, 0.55));
+      animation: boltPulse 1.2s ease-in-out infinite alternate;
+    }
+
+    @keyframes boltPulse {
+      from { transform: scale(0.96); opacity: 0.85; }
+      to { transform: scale(1.06); opacity: 1; }
+    }
+
+    .boot-progress-bar {
+      width: 240px;
+      height: 3px;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 22px;
+    }
+
+    .boot-progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), var(--accent-secondary));
+      box-shadow: 0 0 12px var(--accent);
+      animation: loadBar 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes loadBar {
+      0% { width: 0%; }
+      45% { width: 58%; }
+      100% { width: 100%; }
+    }
+
+    .glass-panel {
+      background: var(--surface-glass);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid var(--border-subtle);
+      will-change: transform, opacity;
+    }
+
+    .os-window {
+      position: absolute;
+      display: flex;
+      flex-direction: column;
+      border-radius: 12px;
+      overflow: hidden;
+      background: rgba(14, 16, 22, 0.92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.65);
+      transition: box-shadow 0.2s ease, border-color 0.2s ease, opacity 0.16s ease, transform 0.16s ease;
+      will-change: transform, left, top;
+      min-width: 300px;
+      min-height: 220px;
+    }
+
+    .os-window.active-window {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px var(--accent-soft), 0 0 28px var(--accent-glow), 0 22px 60px rgba(0, 0, 0, 0.8);
+    }
+
+    .os-window.minimized {
+      opacity: 0;
+      transform: scale(0.92) translateY(30px);
+      pointer-events: none;
+    }
+
+    .os-window.maximized {
+      top: 0 !important;
+      left: 0 !important;
+      width: 100vw !important;
+      height: calc(100vh - 52px) !important;
+      border-radius: 0 !important;
+    }
+
+    .window-titlebar {
+      height: 38px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 10px 0 14px;
+      background: rgba(255, 255, 255, 0.03);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+      cursor: grab;
+      flex-shrink: 0;
+    }
+
+    .window-titlebar:active {
+      cursor: grabbing;
+    }
+
+    .window-ctrl-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #9ca3af;
+      transition: background 0.15s, color 0.15s;
+      cursor: pointer;
+    }
+
+    .window-ctrl-btn:hover {
+      background: rgba(255, 255, 255, 0.1);
+      color: #fff;
+    }
+
+    .window-ctrl-btn.close-btn:hover {
+      background: #ef4444;
+      color: #fff;
+    }
+
+    .accent-text { color: var(--accent); }
+    .accent-gold { color: var(--accent-secondary); }
+    .accent-bg { background-color: var(--accent); }
+    .accent-border { border-color: var(--accent); }
+    .accent-btn {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid var(--accent);
+      transition: all 0.15s ease;
+    }
+    .accent-btn:hover {
+      background: var(--accent);
+      color: #050608;
+      box-shadow: 0 0 16px var(--accent-glow);
+    }
+
+    .desktop-icon {
+      width: 82px;
+      padding: 8px 6px;
+      border-radius: 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    .desktop-icon:hover {
+      background: rgba(255, 255, 255, 0.06);
+      border-color: rgba(255, 255, 255, 0.1);
+    }
+
+    .desktop-icon.selected {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+    }
+
+    .desktop-icon span {
+      font-size: 11px;
+      line-height: 1.2;
+      text-align: center;
+      color: #e5e7eb;
+      text-shadow: 0 1px 4px rgba(0,0,0,0.9);
+      word-break: break-word;
+    }
+
+    #taskbar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 52px;
+      z-index: 9000;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 10px;
+      background: rgba(10, 12, 16, 0.88);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-top: 1px solid rgba(255, 255, 255, 0.09);
+      will-change: transform;
+    }
+
+    .taskbar-app-btn {
+      position: relative;
+      height: 36px;
+      min-width: 38px;
+      padding: 0 10px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      color: #d1d5db;
+      transition: background 0.15s, color 0.15s;
+      cursor: pointer;
+    }
+
+    .taskbar-app-btn:hover {
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+    }
+
+    .taskbar-app-btn.is-open::after {
+      content: '';
+      position: absolute;
+      bottom: 2px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 14px;
+      height: 3px;
+      border-radius: 999px;
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent);
+    }
+
+    .taskbar-app-btn.is-active {
+      background: var(--accent-soft);
+      color: #fff;
+    }
+
+    #start-menu {
+      position: fixed;
+      bottom: 60px;
+      left: 10px;
+      width: 340px;
+      max-width: calc(100vw - 20px);
+      border-radius: 14px;
+      z-index: 9500;
+      transform-origin: bottom left;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+    }
+
+    #start-menu.closed {
+      opacity: 0;
+      transform: translateY(12px) scale(0.96);
+      pointer-events: none;
+    }
+
+    #context-menu {
+      position: fixed;
+      z-index: 9800;
+      width: 210px;
+      border-radius: 10px;
+      padding: 6px;
+      box-shadow: 0 16px 40px rgba(0,0,0,0.75);
+    }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.14); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+
+    #ambient-canvas {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .calc-btn {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 8px;
+      color: #f3f4f6;
+      font-weight: 600;
+      font-size: 15px;
+      transition: all 0.12s ease;
+      cursor: pointer;
+    }
+    .calc-btn:hover { background: rgba(255, 255, 255, 0.12); }
+    .calc-btn:active { transform: scale(0.95); }
+    .calc-btn.op { color: var(--accent); background: var(--accent-soft); border-color: rgba(255,255,255,0.08); }
+    .calc-btn.eq { background: var(--accent); color: #050608; border: none; box-shadow: 0 0 14px var(--accent-glow); }
+    .calc-btn.eq:hover { filter: brightness(1.1); }
+  </style>
+</head>
+<body class="wallpaper-grid" data-theme="blue">
+
+  <!-- Boot Splash Screen -->
+  <div id="boot-screen">
+    <svg class="bolt-glow w-16 h-16 mb-5" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <path d="M36 4L10 36H31L27 60L54 27H33L36 4Z" fill="url(#boltGrad)" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round"/>
+      <defs>
+        <linearGradient id="boltGrad" x1="10" y1="4" x2="54" y2="60" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#00d4ff"/>
+          <stop offset="100%" stop-color="#f5c542"/>
+        </linearGradient>
+      </defs>
+    </svg>
+    <h1 class="text-3xl font-extrabold tracking-widest uppercase">
+      Citadel<span class="accent-text">OS</span>
+    </h1>
+    <p class="text-xs tracking-[0.28em] text-gray-400 uppercase mt-2">Initializing Obsidian Core v1.0</p>
+    <div class="boot-progress-bar">
+      <div class="boot-progress-fill"></div>
+    </div>
+  </div>
+
+  <!-- Ambient Particles Canvas -->
+  <canvas id="ambient-canvas"></canvas>
+
+  <!-- Desktop Area -->
+  <main id="desktop" class="relative w-full h-[calc(100vh-52px)] z-10 overflow-hidden">
+    <div id="desktop-icons" class="p-4 grid grid-flow-col grid-rows-[repeat(auto-fill,96px)] auto-cols-[88px] gap-2 w-fit h-full"></div>
+    <div id="windows-layer" class="absolute inset-0 pointer-events-none z-20"></div>
+  </main>
+
+  <!-- Start Menu -->
+  <div id="start-menu" class="glass-panel closed p-4 flex flex-col gap-3">
+    <div class="flex items-center justify-between pb-2.5 border-b border-white/10">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center accent-text font-bold text-sm">⚡</div>
+        <div>
+          <div id="start-username" class="text-xs font-bold text-white">Operator</div>
+          <div class="text-[10px] text-gray-400">CitadelOS v1.0</div>
+        </div>
+      </div>
+      <button onclick="replayBoot()" class="text-[11px] px-2.5 py-1 rounded-md bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 cursor-pointer">Boot</button>
+    </div>
+    <div id="start-menu-apps" class="grid grid-cols-3 gap-1.5 max-h-64 overflow-y-auto"></div>
+  </div>
+
+  <!-- Desktop Context Menu -->
+  <div id="context-menu" class="glass-panel hidden">
+    <button class="w-full text-left px-3 py-2 text-xs rounded-md hover:bg-white/10 flex items-center gap-2.5 text-gray-200 cursor-pointer" onclick="contextAction('refresh')">
+      <span>↻</span> Refresh Desktop
+    </button>
+    <button class="w-full text-left px-3 py-2 text-xs rounded-md hover:bg-white/10 flex items-center gap-2.5 text-gray-200 cursor-pointer" onclick="contextAction('wallpaper')">
+      <span>🖼</span> Next Wallpaper
+    </button>
+    <div class="my-1 border-t border-white/10"></div>
+    <button class="w-full text-left px-3 py-2 text-xs rounded-md hover:bg-white/10 flex items-center gap-2.5 text-gray-200 cursor-pointer" onclick="contextAction('notes')">
+      <span>📝</span> New Note
+    </button>
+    <button class="w-full text-left px-3 py-2 text-xs rounded-md hover:bg-white/10 flex items-center gap-2.5 text-gray-200 cursor-pointer" onclick="contextAction('terminal')">
+      <span>&gt;_</span> Open Terminal
+    </button>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed top-4 right-4 z-[9999] px-3.5 py-2 rounded-lg bg-[#12151e] border border-[var(--accent)] text-xs font-semibold text-white shadow-lg pointer-events-none transition-all duration-200" style="opacity:0; transform:translateY(-8px);"></div>
+
+  <!-- Bottom Taskbar -->
+  <footer id="taskbar">
+    <div class="flex items-center gap-1.5 min-w-0 flex-1">
+      <button onclick="toggleStartMenu()" class="h-9 px-3 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 flex items-center gap-1.5 text-xs font-bold text-white transition cursor-pointer shrink-0" title="Start Menu">
+        <svg class="w-4 h-4" viewBox="0 0 64 64" fill="none"><path d="M36 4L10 36H31L27 60L54 27H33L36 4Z" fill="var(--accent)"/></svg>
+        <span class="hidden sm:inline">Start</span>
+      </button>
+      <div id="taskbar-apps" class="flex items-center gap-1 overflow-x-auto"></div>
+    </div>
+
+    <div class="flex items-center gap-2 shrink-0">
+      <div id="taskbar-battery" class="hidden items-center gap-1 px-2 py-1 rounded-lg bg-white/5 border border-white/10 text-[11px] font-mono-code text-gray-200" title="Battery">
+        <span id="taskbar-battery-icon">🔋</span>
+        <span id="taskbar-battery-pct">--%</span>
+      </div>
+      <button onclick="openApp('settings')" class="h-9 px-2.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 flex items-center gap-2 text-right transition cursor-pointer" title="Settings & Clock">
+        <span class="text-sm leading-none">⚙</span>
+        <div class="leading-tight">
+          <div id="taskbar-time" class="text-[11px] font-semibold font-mono-code text-gray-100">--:--</div>
+          <div id="taskbar-date" class="text-[10px] font-mono-code text-gray-400">--/--/----</div>
+        </div>
+      </button>
+    </div>
+  </footer>
+
+  <script>
+    const sessionStartTime = Date.now();
+    let zIndexCounter = 100;
+    let activeWindowId = null;
+    const openWindows = {};
+
+    const OS_STATE = {
+      theme: localStorage.getItem('citadel_theme') || 'blue',
+      wallpaper: localStorage.getItem('citadel_wallpaper') || 'grid',
+      username: localStorage.getItem('citadel_username') || 'Operator',
+      glassEnabled: localStorage.getItem('citadel_glass') !== 'false',
+      skipBoot: localStorage.getItem('citadel_skip_boot') === 'true',
+      pinnedApps: JSON.parse(localStorage.getItem('citadel_pinned') || '["google"]'),
+      installedApps: JSON.parse(localStorage.getItem('citadel_installed') || '["google","settings","store","calculator","notes","terminal","comms","youtube","spotify","system"]'),
+      notes: localStorage.getItem('citadel_notes') || 'Welcome to CitadelOS!\n\nEverything you type here auto-saves in your browser.\nTry right-clicking any app to Pin / Unpin it to the taskbar.',
+      activeChannel: 'general',
+      volume: Number(localStorage.getItem('citadel_volume') ?? 75),
+      muted: localStorage.getItem('citadel_muted') === 'true',
+      wifiEnabled: localStorage.getItem('citadel_wifi_enabled') !== 'false',
+      realOnline: navigator.onLine !== false,
+      performanceMode: localStorage.getItem('citadel_perf_mode') || 'normal',
+      messages: {
+        general: [
+          { user: 'CitadelBot', time: '8:00 PM', text: 'Welcome to CitadelOS Comms. Select a channel on the left to chat.', color: '#00d4ff' }
+        ],
+        gaming: [],
+        clips: []
+      }
+    };
+
+    window.addEventListener('DOMContentLoaded', () => {
+      try 
